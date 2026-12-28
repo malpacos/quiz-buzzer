@@ -1,0 +1,14 @@
+# Publishes the configurator. First set Settings > Pages > Source to "GitHub Actions",
+# then run this from the Actions tab.
+name: publish configurator
+on: workflow_dispatch
+permissions: { pages: write, id-token: write, contents: read }
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+      - uses: actions/deploy-pages@v4

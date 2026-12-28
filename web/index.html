@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz buzzer setup</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23d62f2f'/></svg>">
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#f6f6f4, #17181a); --card: light-dark(#fff, #212326); --line: light-dark(#d9d9d4, #3a3d42);
+  --text: light-dark(#1d1e20, #ececea); --dim: light-dark(#63656a, #a0a3a9);
+  --red: light-dark(#c42525, #f0605c); --on-red: light-dark(#fff, #1b0b0b); --blue: light-dark(#1f5fbf, #7fb0f5); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 96px; }
+h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 0 0 4px; }
+p { margin: 0 0 12px; } .dim { color: var(--dim); font-size: 14px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-top: 16px; }
+button, select, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 7px 12px; min-height: 40px; }
+button { cursor: pointer; } button:hover:enabled { border-color: var(--dim); } button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.primary { background: var(--red); border-color: var(--red); color: var(--on-red); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#status { margin-top: 12px; min-height: 24px; } #status.error { color: var(--red); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.fields label { display: grid; gap: 4px; align-content: start; } .fields input, .fields select { width: 100%; }
+.board { display: grid; grid-template-columns: 104px 60px 104px; justify-content: center; gap: 4px 12px; margin-top: 8px;
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px; width: fit-content; max-width: 100%; }
+.board .usb { grid-column: 1 / -1; text-align: center; color: var(--dim); font-size: 13px; }
+.pad { min-height: 36px; padding: 3px 6px; font-size: 14px; text-align: center; }
+span.pad { color: var(--dim); display: grid; place-items: center; }
+.pad.button { background: var(--red); border-color: var(--red); color: var(--on-red); }
+.pad.ground { background: var(--blue); border-color: var(--blue); color: light-dark(#fff, #0c1522); }
+.item { border-top: 1px solid var(--line); padding: 12px 0; } .item:last-child { padding-bottom: 0; }
+.item .title { min-width: 120px; font-weight: 600; } .item .title small { display: block; font-weight: 400; color: var(--dim); }
+.lamp { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--dim); flex: none; } .lamp.on { background: var(--red); border-color: var(--red); }
+.mods { display: flex; flex-wrap: wrap; gap: 4px 12px; } .mods label { display: flex; gap: 5px; align-items: center; min-height: 32px; } .mods input { min-height: 0; }
+footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 0; margin-top: 16px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Quiz buzzer setup</h1>
+  <p class="dim">Works in Chrome and Edge. For Bluetooth, first hold the buzzer for 10 seconds until its LED blinks fast.</p>
+  <div class="row">
+    <button id="usb" class="primary">Connect by USB</button>
+    <button id="ble" class="primary">Connect by Bluetooth</button>
+    <button id="disconnect" hidden>Disconnect</button>
+  </div>
+  <div id="status" role="status"></div>
+
+  <div id="editor" hidden>
+    <section>
+      <h2>Device</h2>
+      <p id="info" class="dim"></p>
+      <div class="fields">
+        <label>Bluetooth name <input id="name" maxlength="16" placeholder="Automatic">
+          <span class="dim">Give every buzzer its own name.</span></label>
+        <label>Sleep after (minutes) <input id="sleep" type="number" min="0" max="255" required>
+          <span class="dim">0 = never. Any configured button wakes it.</span></label>
+        <label>Debounce (ms) <input id="debounce" type="number" min="1" max="100" required>
+          <span class="dim">Does not delay the press itself.</span></label>
+        <label>Send keys to <select id="output"><option value="0">USB when plugged in, else Bluetooth</option><option value="1">Bluetooth only</option></select></label>
+      </div>
+    </section>
+    <section>
+      <h2>Pins</h2>
+      <p class="dim">Component side, USB at the top. Click a pin to change it: unused, button, ground. Wire each button between its pin and any GND pad or ground pin.</p>
+      <div id="board" class="board"></div>
+    </section>
+    <section>
+      <h2>Buttons</h2>
+      <p class="dim">The lamp lights while a saved button is pressed. Button 1 also unlocks Bluetooth setup.</p>
+      <div id="buttons"></div>
+    </section>
+    <footer class="row">
+      <button id="save" class="primary">Save to device</button>
+      <button id="defaults">Restore defaults</button>
+      <button id="forget">Forget paired computers</button>
+      <button id="bootloader">Update firmware</button>
+    </footer>
+  </div>
+</main>
+<script src="protocol.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

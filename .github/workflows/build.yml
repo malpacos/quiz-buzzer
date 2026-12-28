@@ -1,0 +1,22 @@
+name: build
+on: [push, pull_request]
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: g++ -std=c++11 -Wall -Wextra -fsanitize=address,undefined -Ifirmware/src firmware/test/test_core.cpp firmware/src/core.cpp -o /tmp/t && /tmp/t
+      - run: node web/test_protocol.js
+      - run: pip install platformio && pio run -d firmware
+      - uses: actions/upload-artifact@v4
+        with: { name: firmware, path: firmware/.pio/build/supermini/firmware.uf2 }
+  case:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y openscad
+      - run: case/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: case, path: case/stl }

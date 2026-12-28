@@ -1,0 +1,122 @@
+// Hardware-independent logic: configuration format, wire protocol, debouncing
+// and keyboard reports. Compiled for the board and for the host tests.
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+// ---------------------------------------------------------------- config
+
+constexpr uint8_t CONFIG_VERSION = 1;
+constexpr size_t MAX_BUTTONS = 16;
+constexpr size_t NAME_LEN = 16;
+constexpr size_t CONFIG_HEADER = 27;
+constexpr size_t CONFIG_MAX = CONFIG_HEADER + MAX_BUTTONS * 4;
+
+enum Output : uint8_t { OUTPUT_AUTO = 0, OUTPUT_BLE = 1 };
+enum ButtonMode : uint8_t { MODE_TAP = 0, MODE_HOLD = 1 };
+
+struct Button {
+    uint8_t pin;  // nRF GPIO number: P0.xx = xx, P1.xx = 32 + xx
+    uint8_t mods; // HID modifier bits
+    uint8_t key;  // HID usage, 0 = modifiers only
+    uint8_t mode; // ButtonMode
+};
+
+struct Config {
+    uint8_t output;
+    uint8_t debounceMs;
+    uint8_t sleepMinutes; // 0 = never
+    char name[NAME_LEN + 1];
+    uint64_t grounds; // bit n: GPIO n is driven low as an extra ground
+    uint8_t count;
+    Button buttons[MAX_BUTTONS];
+};
+
+bool pinUsable(uint8_t pin); // is this GPIO on a SuperMini pad?
+Config defaultConfig();
+size_t encodeConfig(const Config &c, uint8_t out[CONFIG_MAX]);
+bool decodeConfig(const uint8_t *in, size_t len, Config &out); // out untouched on failure
+
+// ---------------------------------------------------------------- protocol
+// Request:  A5 cmd len payload[len]
+// Response: A5 cmd|80 len status data[len-1]
+
+constexpr uint8_t FRAME_START = 0xA5;
+
+enum Command : uint8_t {
+    CMD_INFO = 1,
+    CMD_GET_CONFIG = 2,
+    CMD_SET_CONFIG = 3,
+    CMD_DEFAULTS = 4,
+    CMD_STATE = 5,
+    CMD_FORGET_HOSTS = 6,
+    CMD_BOOTLOADER = 7,
+};
+
+enum Status : uint8_t { ST_OK = 0, ST_INVALID = 1, ST_LOCKED = 2, ST_STORAGE = 3, ST_UNKNOWN = 4 };
+
+class FrameParser {
+public:
+    bool feed(uint8_t byte, uint32_t now); // true when a frame is complete
+    uint8_t cmd = 0;
+    uint8_t len = 0;
+    uint8_t payload[CONFIG_MAX];
+
+private:
+    uint8_t state_ = 0;
+    uint8_t got_ = 0;
+    uint32_t last_ = 0;
+};
+
+// ---------------------------------------------------------------- buttons
+
+// Reports a change on the first edge, then ignores the pin for the debounce
+// time. Adds no latency to a press, which is what a quiz needs.
+class Debouncer {
+public:
+    void reset(bool down, uint32_t now) { down_ = down; since_ = now; }
+    bool update(bool raw, uint32_t now, uint8_t ms);
+    bool down() const { return down_; }
+
+private:
+    bool down_ = false;
+    uint32_t since_ = 0;
+};
+
+struct Report {
+    uint8_t mods;
+    uint8_t keys[6];
+    bool operator==(const Report &o) const;
+};
+
+constexpr uint32_t TAP_MS = 30;
+
+// Turns button edges into keyboard reports.
+class Keyboard {
+public:
+    void reset();
+    void edge(const Config &c, size_t index, bool down, uint32_t now);
+    // Ends finished taps; returns true and fills `out` when the report changed.
+    bool poll(const Config &c, uint32_t now, Report &out);
+
+private:
+    bool active_[MAX_BUTTONS] = {};
+    uint32_t since_[MAX_BUTTONS] = {};
+    Report last_ = {};
+};
+
+// Keeps every report in order, so that a short press is not lost while the
+// radio is busy.
+class ReportQueue {
+public:
+    void clear() { head_ = count_ = 0; }
+    bool empty() const { return count_ == 0; }
+    void push(const Report &r);
+    const Report &front() const { return items_[head_]; }
+    void pop();
+
+private:
+    static constexpr size_t SIZE = 32;
+    Report items_[SIZE] = {};
+    size_t head_ = 0, count_ = 0;
+};

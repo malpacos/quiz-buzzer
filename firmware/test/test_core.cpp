@@ -1,0 +1,127 @@
+// Host tests: g++ -std=c++11 -I../src test_core.cpp ../src/core.cpp -o /tmp/t && /tmp/t
+#include "core.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(x) do { if (!(x)) { printf("%s:%d: %s\n", __FILE__, __LINE__, #x); exit(1); } } while (0)
+
+static Config sample() {
+    Config c = defaultConfig();
+    strcpy(c.name, "Team Red");
+    c.output = OUTPUT_BLE;
+    c.grounds = (1ull << 38) | (1ull << 9);
+    c.count = 3;
+    c.buttons[1] = {20, 0x02, 0x04, MODE_HOLD};
+    c.buttons[2] = {47, 0x01, 0x00, MODE_HOLD};
+    return c;
+}
+
+static void testConfig() {
+    uint8_t buf[CONFIG_MAX], again[CONFIG_MAX];
+    Config c = sample(), d;
+    size_t n = encodeConfig(c, buf);
+    CHECK(n == CONFIG_HEADER + 12);
+    CHECK(decodeConfig(buf, n, d));
+    CHECK(encodeConfig(d, again) == n && !memcmp(buf, again, n));
+    CHECK(d.grounds == c.grounds && !strcmp(d.name, "Team Red"));
+
+    // The same bytes are checked by web/test_protocol.js.
+    const char *hex = "0101080a5465616d2052656400000000000000000002000040000311002c001402040"
+                      "12f010001";
+    char got[2 * CONFIG_MAX + 1];
+    for (size_t i = 0; i < n; i++) sprintf(got + 2 * i, "%02x", buf[i]);
+    CHECK(!strcmp(got, hex));
+
+    CHECK(defaultConfig().sleepMinutes == 10);
+    n = encodeConfig(defaultConfig(), buf);
+    CHECK(decodeConfig(buf, n, d));
+
+    auto bad = [](void (*change)(Config &)) {
+        uint8_t b[CONFIG_MAX];
+        Config x = sample(), out;
+        change(x);
+        return !decodeConfig(b, encodeConfig(x, b), out);
+    };
+    CHECK(bad([](Config &x) { x.count = 0; }));
+    CHECK(bad([](Config &x) { x.buttons[0].pin = 18; }));    // reset pin
+    CHECK(bad([](Config &x) { x.buttons[0].pin = 200; }));
+    CHECK(bad([](Config &x) { x.buttons[1].pin = 17; }));    // used twice
+    CHECK(bad([](Config &x) { x.grounds |= 1ull << 17; }));  // button and ground
+    CHECK(bad([](Config &x) { x.grounds |= 1ull << 13; }));  // VCC cut-off
+    CHECK(bad([](Config &x) { x.buttons[0].key = 0; }));     // sends nothing
+    CHECK(bad([](Config &x) { x.buttons[0].mode = 2; }));
+    CHECK(bad([](Config &x) { x.debounceMs = 0; }));
+    n = encodeConfig(sample(), buf);
+    CHECK(!decodeConfig(buf, n - 1, d));
+    CHECK(!decodeConfig(buf, 0, d));
+    buf[26] = 255;
+    CHECK(!decodeConfig(buf, n, d));
+}
+
+static void testParser() {
+    FrameParser p;
+    uint8_t frame[] = {0x00, 0xA5, 3, 2, 0xA5, 7};
+    for (int i = 0; i < 5; i++) CHECK(!p.feed(frame[i], 0));
+    CHECK(p.feed(frame[5], 0));
+    CHECK(p.cmd == 3 && p.len == 2 && p.payload[0] == 0xA5 && p.payload[1] == 7);
+    CHECK(!p.feed(0xA5, 1) && !p.feed(1, 1) && p.feed(0, 1)); // no payload
+    CHECK(!p.feed(0xA5, 10) && !p.feed(3, 10));               // cut off...
+    CHECK(!p.feed(0xA5, 1000) && !p.feed(1, 1000) && p.feed(0, 1000)); // ...recovers
+    CHECK(!p.feed(0xA5, 2000) && !p.feed(3, 2000) && !p.feed(255, 2000)); // too long
+    CHECK(!p.feed(0xA5, 2001) && !p.feed(5, 2001) && p.feed(0, 2001));
+}
+
+static void testDebounce() {
+    Debouncer d;
+    CHECK(d.update(true, 100, 8)); // at once
+    CHECK(!d.update(false, 103, 8) && !d.update(true, 105, 8));
+    CHECK(d.down());
+    CHECK(d.update(false, 120, 8) && !d.down());
+    d.reset(true, 200); // held through wake-up
+    CHECK(!d.update(true, 300, 8));
+    CHECK(d.update(false, 301, 8));
+}
+
+static void testKeyboard() {
+    Config c = sample();
+    Keyboard k;
+    Report r;
+    CHECK(!k.poll(c, 0, r));
+    k.edge(c, 0, true, 1000); // tap: released by itself although still held
+    CHECK(k.poll(c, 1000, r) && r.keys[0] == 0x2C && r.mods == 0);
+    CHECK(!k.poll(c, 1000 + TAP_MS - 1, r));
+    CHECK(k.poll(c, 1000 + TAP_MS, r) && r.keys[0] == 0);
+    k.edge(c, 0, false, 1500);
+    CHECK(!k.poll(c, 1500, r));
+
+    k.edge(c, 0, true, 2000); // a tap shorter than TAP_MS still lasts TAP_MS
+    k.edge(c, 0, false, 2010);
+    CHECK(k.poll(c, 2010, r) && r.keys[0] == 0x2C);
+    CHECK(k.poll(c, 2030, r) && r.keys[0] == 0);
+
+    k.edge(c, 1, true, 3000); // hold, plus a modifier-only button
+    k.edge(c, 2, true, 3000);
+    CHECK(k.poll(c, 3000, r) && r.keys[0] == 0x04 && r.mods == 0x03);
+    CHECK(!k.poll(c, 9000, r));
+    k.edge(c, 1, false, 9001);
+    CHECK(k.poll(c, 9001, r) && r.keys[0] == 0 && r.mods == 0x01);
+}
+
+static void testQueue() {
+    ReportQueue q;
+    for (int i = 0; i < 40; i++) q.push(Report{uint8_t(i), {}}); // drops the oldest
+    CHECK(q.front().mods == 8);
+    int n = 0;
+    for (; !q.empty(); q.pop()) CHECK(q.front().mods == 8 + n++);
+    CHECK(n == 32);
+}
+
+int main() {
+    testConfig();
+    testParser();
+    testDebounce();
+    testKeyboard();
+    testQueue();
+    puts("core tests: ok");
+}
