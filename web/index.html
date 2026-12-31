@@ -24,6 +24,7 @@ button { cursor: pointer; } button:hover:enabled { border-color: var(--dim); } b
 #status { margin-top: 12px; min-height: 24px; } #status.error { color: var(--red); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .fields label { display: grid; gap: 4px; align-content: start; } .fields input, .fields select { width: 100%; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; } .check input { min-height: 0; margin: 5px 0 0; } .check .dim { display: block; }
 .board { display: grid; grid-template-columns: 104px 60px 104px; justify-content: center; gap: 4px 12px; margin-top: 8px;
   border: 1px solid var(--line); border-radius: 10px; padding: 12px; width: fit-content; max-width: 100%; }
 .board .usb { grid-column: 1 / -1; text-align: center; color: var(--dim); font-size: 13px; }
@@ -63,6 +64,9 @@ footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px sol
           <span class="dim">Does not delay the press itself.</span></label>
         <label>Send keys to <select id="output"><option value="0">USB when plugged in, else Bluetooth</option><option value="1">Bluetooth only</option></select></label>
       </div>
+      <label class="check"><input id="eject" type="checkbox">
+        <span>Hold button 1 for 2 seconds to show or hide the iPhone keyboard
+          <span id="ejectHelp" class="dim"></span></span></label>
     </section>
     <section>
       <h2>Pins</h2>

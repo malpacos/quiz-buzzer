@@ -9,16 +9,17 @@
 
 using namespace Adafruit_LittleFS_Namespace;
 
-static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 1;
+static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 2;
 static constexpr uint32_t CONFIG_HOLD_MS = 10000;       // hold button 1 this long...
+static constexpr uint32_t EJECT_HOLD_MS = 2000;
+static constexpr uint16_t USAGE_EJECT = 0xB8; // iOS shows or hides its keyboard
 static constexpr uint32_t CONFIG_WINDOW_MS = 3 * 60000; // ...to allow Bluetooth configuration
 static const char CONFIG_FILE[] = "/buzzer.cfg";
 static const char CONFIG_TMP[] = "/buzzer.tmp";
 
 static Config config;
 static Debouncer debouncers[MAX_BUTTONS];
-static uint32_t pressedAt = 0; // button 1, for the configuration hold
-static bool holdHandled = false;
+static Hold configHold, ejectHold; // both on button 1
 static uint32_t lastActivity = 0;
 static Keyboard keyboard;
 static ReportQueue reports;
@@ -38,6 +39,7 @@ public:
         if (isBootMode()) return _chr_boot_keyboard_input && _chr_boot_keyboard_input->notifyEnabled(conn);
         return _chr_inputs[0].notifyEnabled(conn);
     }
+    bool consumerSubscribed(uint16_t conn) { return _chr_inputs[1].notifyEnabled(conn); }
 };
 
 static BLEDis bleDis;
@@ -89,8 +91,10 @@ static void setupPins() {
     delay(2);
     // A button that is already down (the wake-up press) is not a new press.
     for (size_t i = 0; i < config.count; i++) debouncers[i].reset(rawDown(i), millis());
-    pressedAt = millis();
-    holdHandled = false;
+    // It still counts for the configuration hold, but must not toggle a keyboard.
+    ejectHold.release();
+    if (debouncers[0].down()) configHold.press(millis());
+    else configHold.release();
 }
 
 // ---------------------------------------------------------------- output
@@ -140,6 +144,26 @@ static void pumpReports() {
 static void releaseAllKeys() {
     keyboard.reset();
     reports.push(Report{});
+}
+
+static bool sendConsumer(uint16_t usage) {
+    uint16_t handles[BLE_MAX_CONNECTION];
+    uint8_t n = Bluefruit.getConnectedHandles(handles, BLE_MAX_CONNECTION);
+    bool busy = false;
+    for (uint8_t i = 0; i < n; i++) {
+        BLEConnection *conn = Bluefruit.Connection(handles[i]);
+        if (!conn || !conn->secured() || !bleHid.consumerSubscribed(handles[i])) continue;
+        if (!bleHid.consumerReport(handles[i], usage)) busy = true;
+    }
+    return !busy;
+}
+
+static KeyPulse eject;
+
+static void pumpEject() {
+    uint32_t now = millis();
+    int step = eject.next(now);
+    if (step >= 0 && sendConsumer(step ? USAGE_EJECT : 0)) eject.sent(now);
 }
 
 // ---------------------------------------------------------------- bluetooth
@@ -350,16 +374,22 @@ static void pollButtons() {
         bool down = debouncers[i].down();
         lastActivity = now;
         if (i == 0) {
-            pressedAt = now;
-            holdHandled = false;
+            if (down) {
+                configHold.press(now);
+                ejectHold.press(now);
+            } else {
+                configHold.release();
+                ejectHold.release();
+            }
         }
         if (down && TinyUSBDevice.suspended()) TinyUSBDevice.remoteWakeup();
         keyboard.edge(config, i, down, now);
     }
-    if (debouncers[0].down() && !holdHandled && now - pressedAt >= CONFIG_HOLD_MS) {
-        holdHandled = true;
-        openConfigWindow();
+    if (ejectHold.fired(now, EJECT_HOLD_MS) && config.ejectOnHold && !useUsb()) {
+        releaseAllKeys();
+        eject.start(now);
     }
+    if (configHold.fired(now, CONFIG_HOLD_MS)) openConfigWindow();
     Report r;
     if (keyboard.poll(config, now, r)) reports.push(r);
 }
@@ -418,6 +448,7 @@ void setup() {
 void loop() {
     pollButtons();
     pumpReports();
+    pumpEject();
     pollConfigLinks();
     updateAdvertising();
     updateBattery();

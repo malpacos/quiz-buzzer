@@ -24,6 +24,7 @@ struct Button {
 
 struct Config {
     uint8_t output;
+    bool ejectOnHold; // hold button 1 for 2 s: show/hide the iPhone keyboard
     uint8_t debounceMs;
     uint8_t sleepMinutes; // 0 = never
     char name[NAME_LEN + 1];
@@ -99,6 +100,39 @@ public:
 
 private:
     bool down_ = false;
+    uint32_t since_ = 0;
+};
+
+// Fires once when a button has been held long enough.
+class Hold {
+public:
+    void press(uint32_t now) { since_ = now; armed_ = true; }
+    void release() { armed_ = false; }
+    bool fired(uint32_t now, uint32_t ms) {
+        if (!armed_ || now - since_ < ms) return false;
+        armed_ = false;
+        return true;
+    }
+
+private:
+    bool armed_ = false;
+    uint32_t since_ = 0;
+};
+
+// One press and release of a key, each repeated until the link accepts it.
+// A press that is not accepted in time is dropped; a release never is.
+class KeyPulse {
+public:
+    void start(uint32_t now) { if (state_ == IDLE) state_ = PRESS, since_ = now; }
+    int next(uint32_t now) { // 1: send the press, 0: send the release, -1: nothing
+        if (state_ == PRESS && now - since_ > 500) state_ = IDLE;
+        if (state_ == PRESS) return 1;
+        return state_ == RELEASE && now - since_ >= 50 ? 0 : -1;
+    }
+    void sent(uint32_t now) { state_ = state_ == PRESS ? RELEASE : IDLE; since_ = now; }
+
+private:
+    enum { IDLE, PRESS, RELEASE } state_ = IDLE;
     uint32_t since_ = 0;
 };
 

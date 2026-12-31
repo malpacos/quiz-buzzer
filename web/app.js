@@ -194,6 +194,12 @@ async function load() {
   $("sleep").value = config.sleepMinutes;
   $("debounce").value = config.debounceMs;
   $("output").value = config.output;
+  $("eject").checked = config.ejectOnHold;
+  const [major, minor] = info.firmware.split(".").map(Number);
+  const canEject = major > 1 || minor >= 2;
+  $("eject").disabled = !canEject;
+  $("ejectHelp").textContent = canEject ? "Works over Bluetooth only. The press still types the button's key first."
+    : "Needs firmware 1.2 or newer. Update the firmware first.";
   render();
   $("editor").hidden = false;
 }
@@ -261,6 +267,7 @@ $("save").onclick = () => act(async () => {
   config.sleepMinutes = +$("sleep").value;
   config.debounceMs = +$("debounce").value;
   config.output = +$("output").value;
+  config.ejectOnHold = $("eject").checked;
   await request(B.CMD.SET_CONFIG, B.encodeConfig(config));
   await load();
 }, "Saved. A new name may show only after the computer pairs again.");

@@ -10,6 +10,7 @@ static Config sample() {
     Config c = defaultConfig();
     strcpy(c.name, "Team Red");
     c.output = OUTPUT_BLE;
+    c.ejectOnHold = true;
     c.grounds = (1ull << 38) | (1ull << 9);
     c.count = 3;
     c.buttons[1] = {20, 0x02, 0x04, MODE_HOLD};
@@ -24,10 +25,17 @@ static void testConfig() {
     CHECK(n == CONFIG_HEADER + 12);
     CHECK(decodeConfig(buf, n, d));
     CHECK(encodeConfig(d, again) == n && !memcmp(buf, again, n));
+    CHECK(d.output == OUTPUT_BLE && d.ejectOnHold && !defaultConfig().ejectOnHold);
+    buf[1] = 1; // as saved by firmware 1.0 and 1.1
+    CHECK(decodeConfig(buf, n, d) && d.output == OUTPUT_BLE && !d.ejectOnHold);
+    buf[1] = 4;
+    CHECK(!decodeConfig(buf, n, d));
+    buf[1] = 3;
+    CHECK(decodeConfig(buf, n, d));
     CHECK(d.grounds == c.grounds && !strcmp(d.name, "Team Red"));
 
     // The same bytes are checked by web/test_protocol.js.
-    const char *hex = "0101080a5465616d2052656400000000000000000002000040000311002c001402040"
+    const char *hex = "0103080a5465616d2052656400000000000000000002000040000311002c001402040"
                       "12f010001";
     char got[2 * CONFIG_MAX + 1];
     for (size_t i = 0; i < n; i++) sprintf(got + 2 * i, "%02x", buf[i]);
@@ -137,6 +145,27 @@ static void testChunks() {
     CHECK(calls == 3);
 }
 
+static void testHold() {
+    Hold h;
+    CHECK(!h.fired(9999, 2000));
+    h.press(1000);
+    CHECK(!h.fired(2999, 2000) && h.fired(3000, 2000) && !h.fired(9000, 2000)); // once
+    h.press(10000);
+    h.release();
+    CHECK(!h.fired(13000, 2000));
+
+    KeyPulse k;
+    CHECK(k.next(0) == -1);
+    k.start(1000);
+    CHECK(k.next(1000) == 1 && k.next(1100) == 1); // busy: tried again
+    k.sent(1100);
+    CHECK(k.next(1149) == -1 && k.next(1150) == 0 && k.next(9000) == 0);
+    k.sent(9000);
+    CHECK(k.next(9999) == -1);
+    k.start(20000);
+    CHECK(k.next(20501) == -1); // press gave up, so no release either
+}
+
 int main() {
     testConfig();
     testParser();
@@ -144,5 +173,6 @@ int main() {
     testKeyboard();
     testQueue();
     testChunks();
+    testHold();
     puts("core tests: ok");
 }

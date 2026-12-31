@@ -26,7 +26,7 @@ Config defaultConfig() {
 size_t encodeConfig(const Config &c, uint8_t *out) {
     memset(out, 0, CONFIG_MAX);
     out[0] = CONFIG_VERSION;
-    out[1] = c.output;
+    out[1] = c.output | (c.ejectOnHold ? 2 : 0);
     out[2] = c.debounceMs;
     out[3] = c.sleepMinutes;
     memcpy(out + 4, c.name, strnlen(c.name, NAME_LEN));
@@ -45,7 +45,9 @@ size_t encodeConfig(const Config &c, uint8_t *out) {
 bool decodeConfig(const uint8_t *in, size_t len, Config &out) {
     if (len < CONFIG_HEADER || in[0] != CONFIG_VERSION) return false;
     Config c = {};
-    c.output = in[1];
+    if (in[1] & ~3) return false; // options this firmware does not know
+    c.output = in[1] & 1;
+    c.ejectOnHold = in[1] & 2;
     c.debounceMs = in[2];
     c.sleepMinutes = in[3];
     memcpy(c.name, in + 4, NAME_LEN);
@@ -53,7 +55,7 @@ bool decodeConfig(const uint8_t *in, size_t len, Config &out) {
     c.count = in[26];
 
     // At least one button is needed, or the device could never wake up.
-    if (c.output > OUTPUT_BLE || c.debounceMs < 1 || c.debounceMs > 100) return false;
+    if (c.debounceMs < 1 || c.debounceMs > 100) return false;
     if (c.count < 1 || c.count > MAX_BUTTONS || len != CONFIG_HEADER + c.count * 4u) return false;
     if (c.grounds & ~USABLE_PINS) return false;
 
