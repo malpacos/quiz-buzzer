@@ -18,13 +18,13 @@ enum ButtonMode : uint8_t { MODE_TAP = 0, MODE_HOLD = 1 };
 struct Button {
     uint8_t pin;  // nRF GPIO number: P0.xx = xx, P1.xx = 32 + xx
     uint8_t mods; // HID modifier bits
-    uint8_t key;  // HID usage, 0 = modifiers only
+    uint8_t key;  // HID usage, 0 = none
     uint8_t mode; // ButtonMode
+    bool ejectOnHold; // hold for 2 s: show/hide the iPhone keyboard
 };
 
 struct Config {
     uint8_t output;
-    bool ejectOnHold; // hold button 1 for 2 s: show/hide the iPhone keyboard
     uint8_t debounceMs;
     uint8_t sleepMinutes; // 0 = never
     char name[NAME_LEN + 1];
@@ -149,6 +149,7 @@ class Keyboard {
 public:
     void reset();
     void edge(const Config &c, size_t index, bool down, uint32_t now);
+    void cancel(size_t index) { active_[index] = false; } // let go of its key
     // Ends finished taps; returns true and fills `out` when the report changed.
     bool poll(const Config &c, uint32_t now, Report &out);
 

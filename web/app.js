@@ -85,7 +85,7 @@ function request(cmd, payload) {
 
 // ------------------------------------------------------------ editor
 
-let config = null, savedCount = 0, poller = null, viaUsb = false;
+let config = null, savedCount = 0, poller = null, viaUsb = false, canEject = false;
 
 function say(text, error = false) { $("status").textContent = text; $("status").className = error ? "error" : ""; }
 
@@ -107,7 +107,7 @@ function cyclePin(pin) {
     const used = new Set(config.buttons.map((b) => b.key));
     let key = 0x1e;
     while (used.has(key) && key < 0x27) key++;
-    config.buttons.push({ pin, mods: 0, key, mode: 0 });
+    config.buttons.push({ pin, mods: 0, key, mode: 0, eject: false });
   } else return say(`${B.MAX_BUTTONS} buttons is the maximum.`, true);
   savedCount = 0; // the lamps would no longer match the device
   render();
@@ -126,7 +126,7 @@ function pad(p) {
 }
 
 function keySelect(b) {
-  const s = el("select", { ariaLabel: "Key" }, el("option", { value: 0, textContent: "(modifiers only)" }));
+  const s = el("select", { ariaLabel: "Key" }, el("option", { value: 0, textContent: "No key" }));
   for (const [usage, label] of Object.values(B.KEYS)) s.append(el("option", { value: usage, textContent: label }));
   if (b.key && ![...s.options].some((o) => +o.value === b.key)) s.append(el("option", { value: b.key, textContent: `Key code ${b.key}` }));
   s.value = b.key;
@@ -165,10 +165,12 @@ function buttonRow(b, i) {
     el("option", { value: 1, textContent: "Hold while pressed" }));
   mode.value = b.mode;
   mode.onchange = () => { b.mode = +mode.value; };
+  const eject = el("input", { type: "checkbox", className: "eject", checked: b.eject, disabled: !canEject });
+  eject.onchange = () => { b.eject = eject.checked; };
   return el("div", { className: "item row" },
     el("span", { className: "lamp" }),
     el("span", { className: "title" }, `Button ${i + 1}`, el("small", { textContent: B.pinName(b.pin) })),
-    keySelect(b), captureButton(b), mods, mode);
+    keySelect(b), captureButton(b), mods, mode, el("label", { className: "check" }, eject, "Hold 2 s: iPhone keyboard"));
 }
 
 function render() {
@@ -194,12 +196,12 @@ async function load() {
   $("sleep").value = config.sleepMinutes;
   $("debounce").value = config.debounceMs;
   $("output").value = config.output;
-  $("eject").checked = config.ejectOnHold;
   const [major, minor] = info.firmware.split(".").map(Number);
-  const canEject = major > 1 || minor >= 2;
-  $("eject").disabled = !canEject;
-  $("ejectHelp").textContent = canEject ? "Works over Bluetooth only. The press still types the button's key first."
-    : "Needs firmware 1.2 or newer. Update the firmware first.";
+  canEject = major > 1 || minor >= 3;
+  if (!canEject) config.buttons.forEach((b) => (b.eject = false)); // it would reject the setting
+  $("ejectHelp").textContent = canEject
+    ? "iPhone keyboard: hold the button for 2 seconds to show or hide the on-screen keyboard. Bluetooth only. The button's own key is typed first; choose \"No key\" to avoid that."
+    : "The iPhone keyboard option needs firmware 1.3 or newer. Update the firmware first.";
   render();
   $("editor").hidden = false;
 }
@@ -261,13 +263,12 @@ $("disconnect").onclick = () => link && link.close();
 
 $("save").onclick = () => act(async () => {
   for (const id of ["name", "sleep", "debounce"]) if (!$(id).reportValidity()) throw new Error("Check the highlighted field.");
-  const silent = config.buttons.findIndex((b) => !b.key && !b.mods);
+  const silent = config.buttons.findIndex((b) => !b.key && !b.mods && !b.eject);
   if (silent >= 0) throw new Error(`Button ${silent + 1} has no key.`);
   config.name = $("name").value.trim();
   config.sleepMinutes = +$("sleep").value;
   config.debounceMs = +$("debounce").value;
   config.output = +$("output").value;
-  config.ejectOnHold = $("eject").checked;
   await request(B.CMD.SET_CONFIG, B.encodeConfig(config));
   await load();
 }, "Saved. A new name may show only after the computer pairs again.");

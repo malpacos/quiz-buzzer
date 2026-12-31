@@ -24,11 +24,11 @@
     const name = new TextEncoder().encode(c.name);
     if (name.length > NAME_LEN) throw new Error(`The name is too long (${NAME_LEN} bytes at most).`);
     const out = new Uint8Array(HEADER + c.buttons.length * 4);
-    out.set([1, c.output | (c.ejectOnHold ? 2 : 0), c.debounceMs, c.sleepMinutes]);
+    out.set([1, c.output, c.debounceMs, c.sleepMinutes]);
     out.set(name, 4);
     for (const p of c.grounds) out[20 + (p >> 3)] |= 1 << (p & 7);
     out[26] = c.buttons.length;
-    c.buttons.forEach((b, i) => out.set([b.pin, b.mods, b.key, b.mode], HEADER + i * 4));
+    c.buttons.forEach((b, i) => out.set([b.pin, b.mods, b.key, b.mode | (b.eject ? 2 : 0)], HEADER + i * 4));
     return out;
   }
 
@@ -39,12 +39,14 @@
     const buttons = [];
     for (let i = 0; i < d[26]; i++) {
       const [pin, mods, key, mode] = d.slice(HEADER + i * 4, HEADER + i * 4 + 4);
-      buttons.push({ pin, mods, key, mode });
+      // Firmware 1.2 had one option for button 1, stored in byte 1.
+      const eject = !!(mode & 2) || (i === 0 && !!(d[1] & 2));
+      buttons.push({ pin, mods, key, mode: mode & 1, eject });
     }
     const raw = d.slice(4, 4 + NAME_LEN);
     const end = raw.indexOf(0);
     return {
-      output: d[1] & 1, ejectOnHold: !!(d[1] & 2), debounceMs: d[2], sleepMinutes: d[3],
+      output: d[1] & 1, debounceMs: d[2], sleepMinutes: d[3],
       name: new TextDecoder().decode(end < 0 ? raw : raw.slice(0, end)),
       grounds, buttons,
     };

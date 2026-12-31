@@ -10,11 +10,10 @@ static Config sample() {
     Config c = defaultConfig();
     strcpy(c.name, "Team Red");
     c.output = OUTPUT_BLE;
-    c.ejectOnHold = true;
     c.grounds = (1ull << 38) | (1ull << 9);
     c.count = 3;
-    c.buttons[1] = {20, 0x02, 0x04, MODE_HOLD};
-    c.buttons[2] = {47, 0x01, 0x00, MODE_HOLD};
+    c.buttons[1] = {20, 0x02, 0x04, MODE_HOLD, true};
+    c.buttons[2] = {47, 0x01, 0x00, MODE_HOLD, false};
     return c;
 }
 
@@ -25,18 +24,21 @@ static void testConfig() {
     CHECK(n == CONFIG_HEADER + 12);
     CHECK(decodeConfig(buf, n, d));
     CHECK(encodeConfig(d, again) == n && !memcmp(buf, again, n));
-    CHECK(d.output == OUTPUT_BLE && d.ejectOnHold && !defaultConfig().ejectOnHold);
-    buf[1] = 1; // as saved by firmware 1.0 and 1.1
-    CHECK(decodeConfig(buf, n, d) && d.output == OUTPUT_BLE && !d.ejectOnHold);
+    CHECK(d.output == OUTPUT_BLE && !d.buttons[0].ejectOnHold && d.buttons[1].ejectOnHold);
+    CHECK(d.buttons[1].mode == MODE_HOLD && !d.buttons[2].ejectOnHold);
     buf[1] = 4;
     CHECK(!decodeConfig(buf, n, d));
-    buf[1] = 3;
+    buf[1] = 3; // firmware 1.2: one option, always on button 1
+    CHECK(decodeConfig(buf, n, d) && d.output == OUTPUT_BLE && d.buttons[0].ejectOnHold);
+    encodeConfig(d, again);
+    CHECK(again[1] == OUTPUT_BLE && again[CONFIG_HEADER + 3] == 2);
+    buf[1] = 1;
     CHECK(decodeConfig(buf, n, d));
     CHECK(d.grounds == c.grounds && !strcmp(d.name, "Team Red"));
 
     // The same bytes are checked by web/test_protocol.js.
-    const char *hex = "0103080a5465616d2052656400000000000000000002000040000311002c001402040"
-                      "12f010001";
+    const char *hex = "0101080a5465616d2052656400000000000000000002000040000311002c001402040"
+                      "32f010001";
     char got[2 * CONFIG_MAX + 1];
     for (size_t i = 0; i < n; i++) sprintf(got + 2 * i, "%02x", buf[i]);
     CHECK(!strcmp(got, hex));
@@ -58,8 +60,10 @@ static void testConfig() {
     CHECK(bad([](Config &x) { x.grounds |= 1ull << 17; }));  // button and ground
     CHECK(bad([](Config &x) { x.grounds |= 1ull << 13; }));  // VCC cut-off
     CHECK(bad([](Config &x) { x.buttons[0].key = 0; }));     // sends nothing
-    CHECK(bad([](Config &x) { x.buttons[0].mode = 2; }));
+    CHECK(bad([](Config &x) { x.buttons[0].mode = 4; }));
     CHECK(bad([](Config &x) { x.debounceMs = 0; }));
+    // A button that only toggles the iPhone keyboard is fine.
+    CHECK(!bad([](Config &x) { x.buttons[0].key = 0; x.buttons[0].ejectOnHold = true; }));
     n = encodeConfig(sample(), buf);
     CHECK(!decodeConfig(buf, n - 1, d));
     CHECK(!decodeConfig(buf, 0, d));
@@ -112,6 +116,10 @@ static void testKeyboard() {
     k.edge(c, 2, true, 3000);
     CHECK(k.poll(c, 3000, r) && r.keys[0] == 0x04 && r.mods == 0x03);
     CHECK(!k.poll(c, 9000, r));
+    k.cancel(1); // held for the iPhone keyboard: lets go of its own key only
+    CHECK(k.poll(c, 9000, r) && r.keys[0] == 0 && r.mods == 0x01);
+    k.edge(c, 1, true, 9000);
+    CHECK(k.poll(c, 9000, r) && r.keys[0] == 0x04);
     k.edge(c, 1, false, 9001);
     CHECK(k.poll(c, 9001, r) && r.keys[0] == 0 && r.mods == 0x01);
 }

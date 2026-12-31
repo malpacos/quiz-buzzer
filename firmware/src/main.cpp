@@ -9,7 +9,7 @@
 
 using namespace Adafruit_LittleFS_Namespace;
 
-static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 2;
+static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 3;
 static constexpr uint32_t CONFIG_HOLD_MS = 10000;       // hold button 1 this long...
 static constexpr uint32_t EJECT_HOLD_MS = 2000;
 static constexpr uint16_t USAGE_EJECT = 0xB8; // iOS shows or hides its keyboard
@@ -19,7 +19,8 @@ static const char CONFIG_TMP[] = "/buzzer.tmp";
 
 static Config config;
 static Debouncer debouncers[MAX_BUTTONS];
-static Hold configHold, ejectHold; // both on button 1
+static Hold configHold; // on button 1
+static Hold ejectHolds[MAX_BUTTONS];
 static uint32_t lastActivity = 0;
 static Keyboard keyboard;
 static ReportQueue reports;
@@ -92,7 +93,7 @@ static void setupPins() {
     // A button that is already down (the wake-up press) is not a new press.
     for (size_t i = 0; i < config.count; i++) debouncers[i].reset(rawDown(i), millis());
     // It still counts for the configuration hold, but must not toggle a keyboard.
-    ejectHold.release();
+    for (Hold &h : ejectHolds) h.release();
     if (debouncers[0].down()) configHold.press(millis());
     else configHold.release();
 }
@@ -374,19 +375,17 @@ static void pollButtons() {
         bool down = debouncers[i].down();
         lastActivity = now;
         if (i == 0) {
-            if (down) {
-                configHold.press(now);
-                ejectHold.press(now);
-            } else {
-                configHold.release();
-                ejectHold.release();
-            }
+            if (down) configHold.press(now);
+            else configHold.release();
         }
+        if (down) ejectHolds[i].press(now);
+        else ejectHolds[i].release();
         if (down && TinyUSBDevice.suspended()) TinyUSBDevice.remoteWakeup();
         keyboard.edge(config, i, down, now);
     }
-    if (ejectHold.fired(now, EJECT_HOLD_MS) && config.ejectOnHold && !useUsb()) {
-        releaseAllKeys();
+    for (size_t i = 0; i < config.count; i++) {
+        if (!ejectHolds[i].fired(now, EJECT_HOLD_MS) || !config.buttons[i].ejectOnHold || useUsb()) continue;
+        keyboard.cancel(i);
         eject.start(now);
     }
     if (configHold.fired(now, CONFIG_HOLD_MS)) openConfigWindow();

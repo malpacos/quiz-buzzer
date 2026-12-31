@@ -6,17 +6,20 @@ const B = require("./protocol.js");
 
 // Same configuration and bytes as in firmware/test/test_core.cpp.
 const config = {
-  output: 1, ejectOnHold: true, debounceMs: 8, sleepMinutes: 10, name: "Team Red", grounds: [9, 38],
+  output: 1, debounceMs: 8, sleepMinutes: 10, name: "Team Red", grounds: [9, 38],
   buttons: [
-    { pin: 17, mods: 0, key: 0x2c, mode: 0 },
-    { pin: 20, mods: 2, key: 4, mode: 1 },
-    { pin: 47, mods: 1, key: 0, mode: 1 },
+    { pin: 17, mods: 0, key: 0x2c, mode: 0, eject: false },
+    { pin: 20, mods: 2, key: 4, mode: 1, eject: true },
+    { pin: 47, mods: 1, key: 0, mode: 1, eject: false },
   ],
 };
 const test = fs.readFileSync(path.join(__dirname, "../firmware/test/test_core.cpp"), "utf8");
 const hex = [.../hex = ([^;]*);/.exec(test)[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("");
 assert.equal(Buffer.from(B.encodeConfig(config)).toString("hex"), hex);
 assert.deepEqual(B.decodeConfig(B.encodeConfig(config)), config);
+const from12 = B.encodeConfig(config);
+from12[1] |= 2;
+assert.equal(B.decodeConfig(from12).buttons[0].eject, true);
 assert.throws(() => B.encodeConfig({ ...config, name: "x".repeat(17) }));
 
 // The page must offer exactly the pins the firmware accepts.

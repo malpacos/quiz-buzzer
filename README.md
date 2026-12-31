@@ -94,8 +94,9 @@ By default it types **Space**, once per press.
 - **Wake:** press any configured button. That first press only wakes it and is not sent as a key;
   reconnecting should take a few seconds. Have everybody press once before a round.
 - **iPhone keyboard** (optional, off by default): iPhones may hide the on-screen keyboard while the
-  buzzer is connected. Turn the option on in the configurator, then hold button 1 for 2 seconds to
-  show or hide it. The press still types the button's key first. Works over Bluetooth only.
+  buzzer is connected. Turn the option on for any button in the configurator, then hold that button
+  for 2 seconds to show or hide it. The button's own key is typed first, unless it is set to
+  "No key". Works over Bluetooth only.
 - **LED** (visible through the USB opening): short flash every 2 s = waiting for a computer;
   fast blinking = Bluetooth setup is open.
 

@@ -19,14 +19,14 @@ Config defaultConfig() {
     c.debounceMs = 8;
     c.sleepMinutes = 10;
     c.count = 1;
-    c.buttons[0] = {17, 0, 0x2C, MODE_TAP}; // P0.17, next to a GND pad: Space
+    c.buttons[0] = {17, 0, 0x2C, MODE_TAP, false}; // P0.17, next to a GND pad: Space
     return c;
 }
 
 size_t encodeConfig(const Config &c, uint8_t *out) {
     memset(out, 0, CONFIG_MAX);
     out[0] = CONFIG_VERSION;
-    out[1] = c.output | (c.ejectOnHold ? 2 : 0);
+    out[1] = c.output;
     out[2] = c.debounceMs;
     out[3] = c.sleepMinutes;
     memcpy(out + 4, c.name, strnlen(c.name, NAME_LEN));
@@ -37,7 +37,7 @@ size_t encodeConfig(const Config &c, uint8_t *out) {
         p[0] = c.buttons[i].pin;
         p[1] = c.buttons[i].mods;
         p[2] = c.buttons[i].key;
-        p[3] = c.buttons[i].mode;
+        p[3] = c.buttons[i].mode | (c.buttons[i].ejectOnHold ? 2 : 0);
     }
     return CONFIG_HEADER + c.count * 4;
 }
@@ -47,7 +47,6 @@ bool decodeConfig(const uint8_t *in, size_t len, Config &out) {
     Config c = {};
     if (in[1] & ~3) return false; // options this firmware does not know
     c.output = in[1] & 1;
-    c.ejectOnHold = in[1] & 2;
     c.debounceMs = in[2];
     c.sleepMinutes = in[3];
     memcpy(c.name, in + 4, NAME_LEN);
@@ -62,9 +61,11 @@ bool decodeConfig(const uint8_t *in, size_t len, Config &out) {
     uint64_t used = c.grounds;
     for (size_t i = 0; i < c.count; i++) {
         const uint8_t *p = in + CONFIG_HEADER + i * 4;
-        Button b = {p[0], p[1], p[2], p[3]};
+        if (p[3] & ~3) return false;
+        Button b = {p[0], p[1], p[2], uint8_t(p[3] & 1), bool(p[3] & 2)};
+        if (i == 0 && in[1] & 2) b.ejectOnHold = true; // where firmware 1.2 kept it
         if (!pinUsable(b.pin) || (used & bit(b.pin))) return false;
-        if (b.mode > MODE_HOLD || (!b.key && !b.mods)) return false;
+        if (!b.key && !b.mods && !b.ejectOnHold) return false; // does nothing
         if (b.key >= 0xE0) return false; // modifiers belong in mods
         used |= bit(b.pin);
         c.buttons[i] = b;
