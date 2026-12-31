@@ -9,9 +9,11 @@
 
 using namespace Adafruit_LittleFS_Namespace;
 
-static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 3;
-static constexpr uint32_t CONFIG_HOLD_MS = 10000;       // hold button 1 this long...
+static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 4;
 static constexpr uint32_t EJECT_HOLD_MS = 2000;
+static constexpr uint32_t CONFIG_HOLD_MS = 5000;        // hold button 1 this long...
+static constexpr uint32_t OFF_HOLD_MS = 10000;          // hold button 1: turn off
+static_assert(EJECT_HOLD_MS < CONFIG_HOLD_MS && CONFIG_HOLD_MS < OFF_HOLD_MS, "holds overlap");
 static constexpr uint16_t USAGE_EJECT = 0xB8; // iOS shows or hides its keyboard
 static constexpr uint32_t CONFIG_WINDOW_MS = 3 * 60000; // ...to allow Bluetooth configuration
 static const char CONFIG_FILE[] = "/buzzer.cfg";
@@ -19,7 +21,7 @@ static const char CONFIG_TMP[] = "/buzzer.tmp";
 
 static Config config;
 static Debouncer debouncers[MAX_BUTTONS];
-static Hold configHold; // on button 1
+static Hold configHold, offHold; // on button 1
 static Hold ejectHolds[MAX_BUTTONS];
 static uint32_t lastActivity = 0;
 static Keyboard keyboard;
@@ -81,6 +83,16 @@ static void releasePins() {
 
 static bool rawDown(size_t i) { return digitalRead(config.buttons[i].pin) == LOW; }
 
+static void holdButton1(bool down, uint32_t now) {
+    if (down) {
+        configHold.press(now);
+        offHold.press(now);
+    } else {
+        configHold.release();
+        offHold.release();
+    }
+}
+
 static void setupPins() {
     for (uint8_t pin = 0; pin < 48; pin++) {
         if (config.grounds >> pin & 1) {
@@ -92,10 +104,9 @@ static void setupPins() {
     delay(2);
     // A button that is already down (the wake-up press) is not a new press.
     for (size_t i = 0; i < config.count; i++) debouncers[i].reset(rawDown(i), millis());
-    // It still counts for the configuration hold, but must not toggle a keyboard.
+    // It still counts for the long holds, but must not toggle a keyboard.
     for (Hold &h : ejectHolds) h.release();
-    if (debouncers[0].down()) configHold.press(millis());
-    else configHold.release();
+    holdButton1(debouncers[0].down(), millis());
 }
 
 // ---------------------------------------------------------------- output
@@ -374,10 +385,7 @@ static void pollButtons() {
         if (!debouncers[i].update(rawDown(i), now, config.debounceMs)) continue;
         bool down = debouncers[i].down();
         lastActivity = now;
-        if (i == 0) {
-            if (down) configHold.press(now);
-            else configHold.release();
-        }
+        if (i == 0) holdButton1(down, now);
         if (down) ejectHolds[i].press(now);
         else ejectHolds[i].release();
         if (down && TinyUSBDevice.suspended()) TinyUSBDevice.remoteWakeup();
@@ -402,14 +410,31 @@ static void updateLed() {
     digitalWrite(PIN_LED1, on ? HIGH : LOW);
 }
 
+static bool anyDown() {
+    for (size_t i = 0; i < config.count; i++)
+        if (rawDown(i)) return true;
+    return false;
+}
+
 // System OFF: about a microamp, RAM is lost. A press resets the chip.
-static void sleepNow() {
+static void sleepNow(bool waitForRelease) {
     digitalWrite(PIN_LED1, LOW);
     Bluefruit.Advertising.stop();
     uint16_t handles[BLE_MAX_CONNECTION];
     uint8_t n = Bluefruit.getConnectedHandles(handles, BLE_MAX_CONNECTION);
     for (uint8_t i = 0; i < n; i++) Bluefruit.disconnect(handles[i]);
     for (int i = 0; i < 100 && Bluefruit.connected(); i++) delay(10);
+
+    if (waitForRelease) {
+        // The button that turned it off is still down, and letting go must not
+        // wake it. Sleep after 100 quiet ms; stop waiting if something is stuck.
+        TinyUSBDevice.detach();
+        uint32_t start = millis(), quietSince = start;
+        while (millis() - quietSince < 100 && millis() - start < 60000) {
+            if (anyDown()) quietSince = millis();
+            delay(5);
+        }
+    }
 
     // Ground pins keep driving low in System OFF, so buttons on them wake it too.
     for (size_t i = 0; i < config.count; i++) {
@@ -457,6 +482,7 @@ void loop() {
     if (configWindow && now - configWindowStart >= CONFIG_WINDOW_MS) configWindow = false;
     if (config.sleepMinutes && !configWindow && !usbActive() &&
         now - lastActivity >= config.sleepMinutes * 60000UL)
-        sleepNow();
+        sleepNow(false);
+    if (offHold.fired(now, OFF_HOLD_MS)) sleepNow(true);
     delay(1);
 }

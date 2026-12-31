@@ -65,7 +65,7 @@ case and not the switch. To adjust the fit, edit the values at the top of
 5. Snap the switch into the body from above, close the cover with the two M2.5×8 screws and
    press on the cap.
 
-There is no power switch; the buzzer sleeps by itself.
+There is no power switch; the buzzer sleeps by itself, or hold it for 10 seconds to turn it off.
 
 ### More buttons on one buzzer (optional)
 
@@ -97,6 +97,8 @@ By default it types **Space**, once per press.
   buzzer is connected. Turn the option on for any button in the configurator, then hold that button
   for 2 seconds to show or hide it. The button's own key is typed first, unless it is set to
   "No key". Works over Bluetooth only.
+- **Turn off:** hold button 1 for 10 seconds. The LED blinks fast after 5 seconds and goes dark at
+  10; then let go. Any configured button turns it on again.
 - **LED** (visible through the USB opening): short flash every 2 s = waiting for a computer;
   fast blinking = Bluetooth setup is open.
 
@@ -114,8 +116,8 @@ After changing anything in `web/`, run the *publish configurator* workflow to up
 - **USB (WebUSB):** plug in and connect. If Linux says "Access denied", copy
   [`firmware/70-quiz-buzzer.rules`](firmware/70-quiz-buzzer.rules) to `/etc/udev/rules.d/`, run
   `sudo udevadm control --reload-rules`, and replug the buzzer.
-- **Bluetooth (Web Bluetooth):** hold button 1 for 10 seconds until the LED blinks fast, then
-  connect within 3 minutes. The hold keeps strangers in the room from changing your buzzers.
+- **Bluetooth (Web Bluetooth):** hold button 1 for 5 seconds until the LED blinks fast, let go, then
+  connect within 3 minutes. Firmware before 1.4 needs 10 seconds. The hold keeps strangers in the room from changing your buzzers.
   If a computer that already uses the buzzer as a keyboard does not list it, use an Android
   phone or another computer. Safari, Firefox and iPhones do not support this.
 

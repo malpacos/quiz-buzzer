@@ -43,7 +43,7 @@ footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px sol
 <body>
 <main>
   <h1>Quiz buzzer setup</h1>
-  <p class="dim">Works in Chrome and Edge. For Bluetooth, first hold the buzzer for 10 seconds until its LED blinks fast.</p>
+  <p class="dim">Works in Chrome and Edge. For Bluetooth, first hold button 1 until the LED blinks fast (about 5 seconds; 10 with firmware before 1.4), then let go.</p>
   <div class="row">
     <button id="usb" class="primary">Connect by USB</button>
     <button id="ble" class="primary">Connect by Bluetooth</button>
@@ -72,7 +72,7 @@ footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px sol
     </section>
     <section>
       <h2>Buttons</h2>
-      <p class="dim">The lamp lights while a saved button is pressed. Button 1 also unlocks Bluetooth setup.</p>
+      <p class="dim">The lamp lights while a saved button is pressed. Hold button 1 for 5 seconds to unlock Bluetooth setup, or 10 seconds to turn the buzzer off (firmware 1.4).</p>
       <p class="dim" id="ejectHelp"></p>
       <div id="buttons"></div>
     </section>

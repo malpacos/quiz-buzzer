@@ -6,7 +6,7 @@
   const STATUS = [
     "OK",
     "The device rejected these settings.",
-    "Locked. Hold button 1 for 10 seconds until the LED blinks fast, then try again.",
+    "Locked. Hold button 1 until the LED blinks fast (about 5 seconds), let go, then try again.",
     "The device could not store the settings.",
     "This firmware does not know that command.",
   ];
