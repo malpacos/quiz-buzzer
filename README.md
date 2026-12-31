@@ -107,8 +107,9 @@ To use it offline, open [`web/index.html`](web/index.html) from your computer. I
 because it is a local file, run `python3 -m http.server -d web` and open <http://localhost:8000>.
 After changing anything in `web/`, run the *publish configurator* workflow to update the online page.
 
-- **USB (WebUSB):** plug in and connect. On Linux, first install
-  [`firmware/99-quiz-buzzer.rules`](firmware/99-quiz-buzzer.rules).
+- **USB (WebUSB):** plug in and connect. If Linux says "Access denied", copy
+  [`firmware/70-quiz-buzzer.rules`](firmware/70-quiz-buzzer.rules) to `/etc/udev/rules.d/`, run
+  `sudo udevadm control --reload-rules`, and replug the buzzer.
 - **Bluetooth (Web Bluetooth):** hold button 1 for 10 seconds until the LED blinks fast, then
   connect within 3 minutes. The hold keeps strangers in the room from changing your buzzers.
   If a computer that already uses the buzzer as a keyboard does not list it, use an Android

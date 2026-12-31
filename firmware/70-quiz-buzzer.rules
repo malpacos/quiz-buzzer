@@ -1,0 +1,4 @@
+# Lets Chrome on Linux open the buzzer over WebUSB.
+# Copy to /etc/udev/rules.d/, run "sudo udevadm control --reload-rules", then replug the buzzer.
+# The number must stay below 73: that is where systemd applies the uaccess tag.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1209", ATTR{idProduct}=="0001", TAG+="uaccess"

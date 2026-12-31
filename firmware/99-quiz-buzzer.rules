@@ -1,2 +1,0 @@
-# Lets Chrome on Linux open the buzzer over WebUSB. Copy to /etc/udev/rules.d/ and replug.
-SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="0001", TAG+="uaccess"
