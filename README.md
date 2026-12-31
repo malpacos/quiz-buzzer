@@ -101,9 +101,11 @@ empties this battery in about five days.
 
 ## Configure
 
-Open [`web/index.html`](web/index.html) in Chrome or Edge. If the browser refuses because it is a
-local file, run `python3 -m http.server -d web` and open <http://localhost:8000>. The
-*publish configurator* workflow puts it on GitHub Pages.
+Open **<https://malpacos.github.io/quiz-buzzer/>** in Chrome or Edge.
+
+To use it offline, open [`web/index.html`](web/index.html) from your computer. If the browser refuses
+because it is a local file, run `python3 -m http.server -d web` and open <http://localhost:8000>.
+After changing anything in `web/`, run the *publish configurator* workflow to update the online page.
 
 - **USB (WebUSB):** plug in and connect. On Linux, first install
   [`firmware/99-quiz-buzzer.rules`](firmware/99-quiz-buzzer.rules).
