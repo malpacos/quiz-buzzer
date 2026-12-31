@@ -65,7 +65,8 @@ case and not the switch. To adjust the fit, edit the values at the top of
 5. Snap the switch into the body from above, close the cover with the two M2.5×8 screws and
    press on the cap.
 
-There is no power switch; the buzzer sleeps by itself, or hold it for 10 seconds to turn it off.
+There is no power switch; the buzzer sleeps by itself. A 10-second hold can turn it off if you
+enable that in the configurator.
 
 ### More buttons on one buzzer (optional)
 
@@ -97,7 +98,8 @@ By default it types **Space**, once per press.
   buzzer is connected. Turn the option on for any button in the configurator, then hold that button
   for 2 seconds to show or hide it. The button's own key is typed first, unless it is set to
   "No key". Works over Bluetooth only.
-- **Turn off:** hold button 1 for 10 seconds. The LED blinks fast after 5 seconds and goes dark at
+- **Turn off** (optional, off by default): turn the option on in the configurator, then hold
+  button 1 for 10 seconds. The LED blinks fast after 5 seconds and goes dark at
   10; then let go. Any configured button turns it on again.
 - **LED** (visible through the USB opening): short flash every 2 s = waiting for a computer;
   fast blinking = Bluetooth setup is open.

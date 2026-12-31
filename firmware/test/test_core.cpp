@@ -10,6 +10,7 @@ static Config sample() {
     Config c = defaultConfig();
     strcpy(c.name, "Team Red");
     c.output = OUTPUT_BLE;
+    c.offOnHold = true;
     c.grounds = (1ull << 38) | (1ull << 9);
     c.count = 3;
     c.buttons[1] = {20, 0x02, 0x04, MODE_HOLD, true};
@@ -25,19 +26,22 @@ static void testConfig() {
     CHECK(decodeConfig(buf, n, d));
     CHECK(encodeConfig(d, again) == n && !memcmp(buf, again, n));
     CHECK(d.output == OUTPUT_BLE && !d.buttons[0].ejectOnHold && d.buttons[1].ejectOnHold);
+    CHECK(d.offOnHold && !defaultConfig().offOnHold);
     CHECK(d.buttons[1].mode == MODE_HOLD && !d.buttons[2].ejectOnHold);
-    buf[1] = 4;
+    buf[1] = 8;
     CHECK(!decodeConfig(buf, n, d));
     buf[1] = 3; // firmware 1.2: one option, always on button 1
     CHECK(decodeConfig(buf, n, d) && d.output == OUTPUT_BLE && d.buttons[0].ejectOnHold);
     encodeConfig(d, again);
     CHECK(again[1] == OUTPUT_BLE && again[CONFIG_HEADER + 3] == 2);
-    buf[1] = 1;
+    buf[1] = 1; // as saved before firmware 1.5
+    CHECK(decodeConfig(buf, n, d) && !d.offOnHold);
+    buf[1] = 5;
     CHECK(decodeConfig(buf, n, d));
     CHECK(d.grounds == c.grounds && !strcmp(d.name, "Team Red"));
 
     // The same bytes are checked by web/test_protocol.js.
-    const char *hex = "0101080a5465616d2052656400000000000000000002000040000311002c001402040"
+    const char *hex = "0105080a5465616d2052656400000000000000000002000040000311002c001402040"
                       "32f010001";
     char got[2 * CONFIG_MAX + 1];
     for (size_t i = 0; i < n; i++) sprintf(got + 2 * i, "%02x", buf[i]);

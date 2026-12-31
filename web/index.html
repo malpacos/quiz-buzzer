@@ -64,6 +64,8 @@ footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px sol
           <span class="dim">Does not delay the press itself.</span></label>
         <label>Send keys to <select id="output"><option value="0">USB when plugged in, else Bluetooth</option><option value="1">Bluetooth only</option></select></label>
       </div>
+      <label class="check"><input id="off" type="checkbox"> Hold button 1 for 10 seconds to turn the buzzer off</label>
+      <p id="offHelp" class="dim"></p>
     </section>
     <section>
       <h2>Pins</h2>
@@ -72,7 +74,7 @@ footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px sol
     </section>
     <section>
       <h2>Buttons</h2>
-      <p class="dim">The lamp lights while a saved button is pressed. Hold button 1 for 5 seconds to unlock Bluetooth setup, or 10 seconds to turn the buzzer off (firmware 1.4).</p>
+      <p class="dim">The lamp lights while a saved button is pressed. Hold button 1 for 5 seconds to unlock Bluetooth setup.</p>
       <p class="dim" id="ejectHelp"></p>
       <div id="buttons"></div>
     </section>

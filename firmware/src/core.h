@@ -25,6 +25,7 @@ struct Button {
 
 struct Config {
     uint8_t output;
+    bool offOnHold; // hold button 1 for 10 s: turn off
     uint8_t debounceMs;
     uint8_t sleepMinutes; // 0 = never
     char name[NAME_LEN + 1];

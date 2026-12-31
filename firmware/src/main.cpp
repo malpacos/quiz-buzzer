@@ -9,7 +9,7 @@
 
 using namespace Adafruit_LittleFS_Namespace;
 
-static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 4;
+static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 5;
 static constexpr uint32_t EJECT_HOLD_MS = 2000;
 static constexpr uint32_t CONFIG_HOLD_MS = 5000;        // hold button 1 this long...
 static constexpr uint32_t OFF_HOLD_MS = 10000;          // hold button 1: turn off
@@ -483,6 +483,6 @@ void loop() {
     if (config.sleepMinutes && !configWindow && !usbActive() &&
         now - lastActivity >= config.sleepMinutes * 60000UL)
         sleepNow(false);
-    if (offHold.fired(now, OFF_HOLD_MS)) sleepNow(true);
+    if (config.offOnHold && offHold.fired(now, OFF_HOLD_MS)) sleepNow(true);
     delay(1);
 }

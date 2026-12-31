@@ -24,7 +24,7 @@
     const name = new TextEncoder().encode(c.name);
     if (name.length > NAME_LEN) throw new Error(`The name is too long (${NAME_LEN} bytes at most).`);
     const out = new Uint8Array(HEADER + c.buttons.length * 4);
-    out.set([1, c.output, c.debounceMs, c.sleepMinutes]);
+    out.set([1, c.output | (c.offOnHold ? 4 : 0), c.debounceMs, c.sleepMinutes]);
     out.set(name, 4);
     for (const p of c.grounds) out[20 + (p >> 3)] |= 1 << (p & 7);
     out[26] = c.buttons.length;
@@ -46,7 +46,7 @@
     const raw = d.slice(4, 4 + NAME_LEN);
     const end = raw.indexOf(0);
     return {
-      output: d[1] & 1, debounceMs: d[2], sleepMinutes: d[3],
+      output: d[1] & 1, offOnHold: !!(d[1] & 4), debounceMs: d[2], sleepMinutes: d[3],
       name: new TextDecoder().decode(end < 0 ? raw : raw.slice(0, end)),
       grounds, buttons,
     };

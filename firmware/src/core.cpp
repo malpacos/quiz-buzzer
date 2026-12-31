@@ -26,7 +26,7 @@ Config defaultConfig() {
 size_t encodeConfig(const Config &c, uint8_t *out) {
     memset(out, 0, CONFIG_MAX);
     out[0] = CONFIG_VERSION;
-    out[1] = c.output;
+    out[1] = c.output | (c.offOnHold ? 4 : 0); // 2 is taken, see decodeConfig
     out[2] = c.debounceMs;
     out[3] = c.sleepMinutes;
     memcpy(out + 4, c.name, strnlen(c.name, NAME_LEN));
@@ -45,8 +45,9 @@ size_t encodeConfig(const Config &c, uint8_t *out) {
 bool decodeConfig(const uint8_t *in, size_t len, Config &out) {
     if (len < CONFIG_HEADER || in[0] != CONFIG_VERSION) return false;
     Config c = {};
-    if (in[1] & ~3) return false; // options this firmware does not know
+    if (in[1] & ~7) return false; // options this firmware does not know
     c.output = in[1] & 1;
+    c.offOnHold = in[1] & 4;
     c.debounceMs = in[2];
     c.sleepMinutes = in[3];
     memcpy(c.name, in + 4, NAME_LEN);

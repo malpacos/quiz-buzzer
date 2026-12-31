@@ -198,6 +198,12 @@ async function load() {
   $("output").value = config.output;
   const [major, minor] = info.firmware.split(".").map(Number);
   canEject = major > 1 || minor >= 3;
+  const canOff = major > 1 || minor >= 5;
+  if (!canOff) config.offOnHold = false; // it would reject the setting
+  $("off").checked = config.offOnHold;
+  $("off").disabled = !canOff;
+  $("offHelp").textContent = canOff ? "Any configured button turns it on again."
+    : `Needs firmware 1.5 or newer.${info.firmware === "1.4" ? " Firmware 1.4 always turns off." : ""} Update the firmware first.`;
   if (!canEject) config.buttons.forEach((b) => (b.eject = false)); // it would reject the setting
   $("ejectHelp").textContent = canEject
     ? "iPhone keyboard: hold the button for 2 seconds to show or hide the on-screen keyboard. Bluetooth only. The button's own key is typed first; choose \"No key\" to avoid that."
@@ -269,6 +275,7 @@ $("save").onclick = () => act(async () => {
   config.sleepMinutes = +$("sleep").value;
   config.debounceMs = +$("debounce").value;
   config.output = +$("output").value;
+  config.offOnHold = $("off").checked;
   await request(B.CMD.SET_CONFIG, B.encodeConfig(config));
   await load();
 }, "Saved. A new name may show only after the computer pairs again.");

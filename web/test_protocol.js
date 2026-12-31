@@ -6,7 +6,7 @@ const B = require("./protocol.js");
 
 // Same configuration and bytes as in firmware/test/test_core.cpp.
 const config = {
-  output: 1, debounceMs: 8, sleepMinutes: 10, name: "Team Red", grounds: [9, 38],
+  output: 1, offOnHold: true, debounceMs: 8, sleepMinutes: 10, name: "Team Red", grounds: [9, 38],
   buttons: [
     { pin: 17, mods: 0, key: 0x2c, mode: 0, eject: false },
     { pin: 20, mods: 2, key: 4, mode: 1, eject: true },
