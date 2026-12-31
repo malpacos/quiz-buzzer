@@ -117,11 +117,32 @@ static void testQueue() {
     CHECK(n == 32);
 }
 
+static void testChunks() {
+    // The largest answer, over a link that is sometimes busy and, like the BLE
+    // library, cuts every write at 23 bytes.
+    uint8_t in[4 + CONFIG_MAX], out[sizeof(in)];
+    for (size_t i = 0; i < sizeof(in); i++) in[i] = i;
+    size_t got = 0;
+    int calls = 0;
+    CHECK(sendChunked(in, sizeof(in), 3, [&](const uint8_t *d, size_t n) {
+        if (++calls % 3 == 0) return false;
+        if (n > 23) n = 23;
+        memcpy(out + got, d, n);
+        got += n;
+        return true;
+    }));
+    CHECK(got == sizeof(in) && !memcmp(in, out, got));
+    calls = 0;
+    CHECK(!sendChunked(in, 50, 3, [&](const uint8_t *, size_t) { calls++; return false; }));
+    CHECK(calls == 3);
+}
+
 int main() {
     testConfig();
     testParser();
     testDebounce();
     testKeyboard();
     testQueue();
+    testChunks();
     puts("core tests: ok");
 }

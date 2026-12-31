@@ -9,7 +9,7 @@
 
 using namespace Adafruit_LittleFS_Namespace;
 
-static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 0;
+static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 1;
 static constexpr uint32_t CONFIG_HOLD_MS = 10000;       // hold button 1 this long...
 static constexpr uint32_t CONFIG_WINDOW_MS = 3 * 60000; // ...to allow Bluetooth configuration
 static const char CONFIG_FILE[] = "/buzzer.cfg";
@@ -315,7 +315,12 @@ static void answer(const FrameParser &f, bool overUsb) {
         usbWeb.write(frame, n + 3);
         usbWeb.flush();
     } else {
-        bleUart.write(bleConfigConn, frame, n + 3);
+        uint16_t conn = bleConfigConn;
+        sendChunked(frame, n + 3, 20, [conn](const uint8_t *data, size_t len) {
+            if (bleUart.write(conn, data, len) == len) return true;
+            delay(5);
+            return false;
+        });
     }
     if (f.cmd == CMD_BOOTLOADER && frame[3] == ST_OK) {
         delay(200);

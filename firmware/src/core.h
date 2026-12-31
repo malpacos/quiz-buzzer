@@ -68,6 +68,25 @@ private:
     uint32_t last_ = 0;
 };
 
+// A Bluetooth notification carries 20 bytes at the default MTU, and the BLE
+// library silently drops the rest of a longer write.
+constexpr size_t BLE_CHUNK = 20;
+
+// Sends everything in chunks. send(data, len) returns false when it is busy;
+// each chunk is tried up to `tries` times.
+template <typename Send>
+bool sendChunked(const uint8_t *data, size_t len, int tries, Send send) {
+    while (len) {
+        size_t n = len < BLE_CHUNK ? len : BLE_CHUNK;
+        int left = tries;
+        while (!send(data, n))
+            if (--left <= 0) return false;
+        data += n;
+        len -= n;
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------- buttons
 
 // Reports a change on the first edge, then ignores the pin for the debounce
