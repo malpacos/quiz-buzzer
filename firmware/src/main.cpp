@@ -9,12 +9,14 @@
 
 using namespace Adafruit_LittleFS_Namespace;
 
-static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 5;
+static constexpr uint8_t FW_MAJOR = 1, FW_MINOR = 6;
 static constexpr uint32_t EJECT_HOLD_MS = 2000;
 static constexpr uint32_t CONFIG_HOLD_MS = 5000;        // hold button 1 this long...
 static constexpr uint32_t OFF_HOLD_MS = 10000;          // hold button 1: turn off
 static_assert(EJECT_HOLD_MS < CONFIG_HOLD_MS && CONFIG_HOLD_MS < OFF_HOLD_MS, "holds overlap");
-static constexpr uint16_t USAGE_EJECT = 0xB8; // iOS shows or hides its keyboard
+// Consumer page "AL Keyboard Layout". Apple's Accessory Design Guidelines, table
+// 14-3, name it "Toggle Onscreen Keyboard"; Eject (0xB8) is not in that table.
+static constexpr uint16_t USAGE_TOGGLE_KEYBOARD = 0x1AE;
 static constexpr uint32_t CONFIG_WINDOW_MS = 3 * 60000; // ...to allow Bluetooth configuration
 static const char CONFIG_FILE[] = "/buzzer.cfg";
 static const char CONFIG_TMP[] = "/buzzer.tmp";
@@ -175,7 +177,7 @@ static KeyPulse eject;
 static void pumpEject() {
     uint32_t now = millis();
     int step = eject.next(now);
-    if (step >= 0 && sendConsumer(step ? USAGE_EJECT : 0)) eject.sent(now);
+    if (step >= 0 && sendConsumer(step ? USAGE_TOGGLE_KEYBOARD : 0)) eject.sent(now);
 }
 
 // ---------------------------------------------------------------- bluetooth
